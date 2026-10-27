@@ -560,3 +560,117 @@ if (qr.ok) {
 ```
 
 文本超出二维码容量时会回 `{ ok: false, code: 'failed' }`，**不会**给一张扫不出来的图。
+
+## 端口与进程（ports:read / ports:kill）
+
+排查「谁占了我的 3000 端口」、结束一个把端口占死的残留进程。两项能力都是 apiLevel 9 引入的，**分成两项权限**：`ports:read` 只读，`ports:kill` 会动用户机器上正在跑的进程。
+
+```ts
+type PluginPortEntry = {
+  address: string        // 监听地址，如 '0.0.0.0' / '::' / '127.0.0.1'
+  port: number
+  protocol: 'tcp' | 'udp'
+  pid: number            // 占用该端口的进程；取不到时为 0
+  processName: string    // 进程名；取不到时为空串
+  processPath: string    // 进程可执行文件路径；取不到时为空串
+}
+
+api.ports.list(): Promise<{
+  ok: boolean
+  ports: PluginPortEntry[]
+  message?: string       // ok 为 false 时的原因
+}>
+
+api.ports.kill(request: {
+  pid: number                        // 必填：要结束的进程
+  port?: number                      // 只用于结果可读性，不参与定位
+  protocol?: 'tcp' | 'udp'
+  force?: boolean                    // 强杀：Windows 走 /F，POSIX 走 SIGKILL
+  confirmed: boolean                 // 必须为 true，否则不执行
+}): Promise<{
+  ok: boolean
+  code?: 'not-confirmed' | 'invalid' | 'not-found' | 'denied' | 'failed'
+  message?: string
+  pid?: number
+}>
+```
+
+### list：枚举监听端口
+
+```js
+const listed = await api.ports.list()
+if (!listed.ok) {
+  // 平台不支持、系统命令不可用（比如没装 lsof）等，message 里是原因。
+  api.toast(`读不到端口列表：${listed.message || '未知原因'}`)
+  return
+}
+
+// 「谁占了我的 3000」
+const hit = listed.ports.find((p) => p.port === 3000)
+if (hit) {
+  console.log(`${hit.processName} (PID ${hit.pid}) 占用了 ${hit.address}:${hit.port}/${hit.protocol}`)
+}
+```
+
+- 返回**所有监听中的端口**，IPv4 与 IPv6、tcp 与 udp 都在内。同一个端口可能出现在多条记录里（不同地址、不同协议，或同端口被多个进程共享）。
+- `ok: false` 时 `ports` 是**空数组**，`message` 说明原因。空数组也可能只是「真没有监听端口」，两者要用 `ok` 区分。
+- `pid` / `processName` / `processPath` 是**尽力而为**的：系统不给权限或进程已退出时回 `0` / 空串，不要把空进程名当成「无主端口」。
+
+### kill：结束进程
+
+`kill` 结束的是**整个进程**，不是「关掉某个端口」。一个进程往往同时占着好几个端口，把它们一起断开；进程里正在跑的任务也会一并终止。这件事无法撤销，**调用前必须让用户确认**。
+
+宿主**不会**自己弹确认框。`confirmed` 不为 `true` 时直接回 `{ ok: false, code: 'not-confirmed' }`，不会做任何事——这是硬门槛，不存在「默认放行」。
+
+```js
+const listed = await api.ports.list()
+if (!listed.ok) return
+const ports = listed.ports
+
+const hit = ports.find((p) => p.port === 3000)
+if (!hit) return
+// 必须让用户看清楚要结束谁：进程名 + PID + 端口
+const ok = await confirmDialog(`结束 ${hit.processName} (PID ${hit.pid})？它会占用的所有端口都一起断开。`)
+if (!ok) return
+const result = await api.ports.kill({ pid: hit.pid, port: 3000, protocol: hit.protocol, confirmed: true })
+
+if (!result.ok) {
+  // code: 'invalid' / 'not-found' / 'denied' / 'failed'，message 里是具体原因。
+  api.toast(`结束进程失败：${result.message || result.code}`)
+}
+```
+
+**只按 PID 定位，不支持按端口批量杀。** 传 `port` 与 `protocol` 只影响返回结果的可读性，宿主不会拿它们去找进程：一个端口可能同时被多个进程共享（Windows 的 SO_REUSEADDR、多个地址上的监听），端口号也会被系统快速复用给新进程。按端口杀很容易杀掉用户没预期的那一个。要杀谁，先用 `list()` 拿到它的 PID，再把 PID 交给 `kill()`。
+
+返回的 `code`：
+
+| `code` | 含义 |
+| --- | --- |
+| `not-confirmed` | `confirmed` 不是 `true`，未执行 |
+| `invalid` | 请求不合法，如 `pid` 不是正整数 |
+| `not-found` | 该 PID 不存在，或进程已经退出 |
+| `denied` | 系统拒绝（权限不足、进程受保护） |
+| `failed` | 其它失败，`message` 里是系统给出的原因 |
+
+### 平台差异
+
+| 平台 | `list()` | `kill()` |
+| --- | --- | --- |
+| Windows | `netstat -ano` 取端口与 PID，再补进程名与路径 | `taskkill`；`force: true` 时带 `/F` |
+| macOS / Linux | `lsof` 取监听端口与进程 | 向 PID 发信号；`force: true` 时用 `SIGKILL`，否则 `SIGTERM` |
+
+- **`lsof` 不存在时 `list()` 回 `ok: false`**（`ports` 为空数组，`message` 说明原因）。精简过的 Linux 容器、部分定制系统上没有 `lsof`，插件要把这条路径当成正常结果处理，而不是让界面停在「加载中」。
+- macOS 上 `lsof` 也可能因为系统权限（TCC）看不到别的用户的进程，此时那些端口的进程字段会退化为 `0` / 空串。
+
+### 老客户端上
+
+这两项能力在 **apiLevel 9** 引入。老宿主的 `api.ports` 整个不存在，直接调用会抛 `TypeError`：
+
+```js
+if (typeof api?.ports?.list !== 'function') {
+  api.toast('端口查看需要升级 ToolZen 客户端')
+  return
+}
+```
+
+用 `api.ports.list` 的插件应在 manifest 里声明 `optional: ["ports:read"]`（杀进程再加 `ports:kill`），让老客户端在加载前就把缺失项告诉用户；只有整个插件都依赖端口能力时才写 `requires`。详见[版本与兼容性](/compatibility)。

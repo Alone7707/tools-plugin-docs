@@ -27,7 +27,7 @@ API 按用途拆分为独立页面。每个分类页分别说明能力用途、�
 | [输入](/api/input) | `initialText`、`enterAction`、后续输入处理 |
 | [文件](/api/file) | `getPathForFile`、`file.scan`、`file.exists`、`file.reveal`、`file.read`、`file.grant`、`file.rename`、`file.write` |
 | [网络](/api/network) | `api.network.fetch`、宿主主进程代发请求、响应流式读取与错误码 |
-| [系统](/api/system) | `toast`、`showNotification`、`showOpenDialog`、`showSaveDialog`、`shellBeep`、`shellOpenExternal`、`shellOpenPath`、`shellTrashItem`、`getFileIcon`、`getNativeId`、`getPluginLocalDataPath`、`getPluginTempPath`、`api.lan.*`（含 `getInterfaces`、`scan`、`cancelScan`）、`getLocalAddresses`、`renderQrCode`、`getAppName`、`getAppVersion`、`getApiLevel`、`hasCapability`、`getCapabilities`、`getPlatform`、`isDev`、`isMacOS`、`isWindows`、`isLinux` |
+| [系统](/api/system) | `toast`、`showNotification`、`showOpenDialog`、`showSaveDialog`、`shellBeep`、`shellOpenExternal`、`shellOpenPath`、`shellTrashItem`、`getFileIcon`、`getNativeId`、`getPluginLocalDataPath`、`getPluginTempPath`、`api.lan.*`（含 `getInterfaces`、`scan`、`cancelScan`）、`getLocalAddresses`、`renderQrCode`、`api.ports.list`、`api.ports.kill`、`getAppName`、`getAppVersion`、`getApiLevel`、`hasCapability`、`getCapabilities`、`getPlatform`、`isDev`、`isMacOS`、`isWindows`、`isLinux` |
 | [屏幕](/api/screen) | `desktopCapturer.getSources`、`capture.getStream`、`systemPreferences.getMediaAccessStatus`、`overlay.selectRegion`、`floatWindow.*`、`postFloatMessage` / `onFloatMessage`、`holdSessionReset`、`screenColorPick`、显示器查询、鼠标坐标和 DIP 坐标转换 |
 | [窗口](/api/window) | `hideMainWindow`、`hideMainWindowKeepAlive`、`holdSessionReset`、`outPlugin`、`setExpendHeight`、`detachWindow`、独立窗口 |
 | [用户](/api/user) | `pluginCode`、`getPluginInfo`、`getPluginConfig`、账号与插件身份边界 |
@@ -56,6 +56,7 @@ API 按用途拆分为独立页面。每个分类页分别说明能力用途、�
 - **定时任务需要 `schedule:request`**：用 `api.requestSchedule()` 申请、`api.onScheduleTrigger()` 接收触发。**它能让插件在用户没打开它的时候被自动唤起**，只在用户明确需要「定期自动做某事」时才申请。详见[定时任务](/api/schedule)。
 - **运行期增删搜索入口需要 `feature:dynamic`**（`api.setFeature()` 等），**往搜索框推送结果需要 `feature:mainpush`**（`api.onMainPush()`，还需在功能上声明 `mainPush: true`）。推送回调在**每次按键时被同步调用**，必须快、必须稳。详见[搜索框集成](/api/search)。
 - **调用平台 AI 需要 `ai:chat`**（`api.ai()` / `api.allAiModels()`），**注册 AI 工具需要 `ai:tools`**（`api.registerTool()`）。**AI 调用消耗平台的付费额度**，插件额度与用户的内置对话额度**分开计算**（默认 50 次/天）。详见 [AI 能力](/api/ai)。
+- **枚举本机监听端口需要 `ports:read`**（`api.ports.list()`），**结束占用端口的进程需要 `ports:kill`**（`api.ports.kill()`）。`ports:kill` 是**破坏性**的：它杀掉整个进程，不是「关掉某个端口」；宿主不弹确认框，`confirmed: true` 必须由插件在用户确认后自己传，且只按 PID 定位、不支持按端口批量杀。详见[系统](/api/system#端口与进程portsread--portskill)。
 - `api.onPluginReady()`、`api.getNativeId()`、`api.getPluginLocalDataPath()` / `api.getPluginTempPath()` **不需要权限**（分别是「宿主通知插件已就绪」、设备标识、插件自己的目录）。
 - 剪贴板读写会按 `manifest.permissions` 做能力检查；未声明权限时返回空值或 `false`。
 - 插件不能直接调用 Node.js、Electron 主进程、`require` 或内部 IPC。
