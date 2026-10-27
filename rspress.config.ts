@@ -51,6 +51,7 @@ const siteConfigOptions = {
             { text: '文件', link: '/api/file' },
             { text: '网络', link: '/api/network' },
             { text: '输入', link: '/api/input' },
+            { text: '模拟操作', link: '/api/simulate' },
             { text: '系统', link: '/api/system' },
             { text: '屏幕', link: '/api/screen' },
             { text: '用户', link: '/api/user' },

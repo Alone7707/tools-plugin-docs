@@ -23,13 +23,53 @@ export type PluginInfo = {
   type: 'builtin' | 'local' | 'remote'
 }
 
+/** 一条文档型数据库的记录。 */
+export type PluginDbDoc = {
+  /** 唯一键，也是文件名：只能包含字母、数字、`.`、`_`、`-`，长度 1-200（冒号在 Windows 上是非法文件名字符）。 */
+  _id: string
+  /** 版本号，由宿主维护；更新已有文档时必须回传上次拿到的值。 */
+  _rev?: string
+  /** 在 bulkDocs 里表示「删掉这条」。 */
+  _deleted?: boolean
+  [key: string]: unknown
+}
+
+/** 数据库写入 / 删除的结果。`conflict` 是正常分支：重新 get、合并、再写。 */
+export type PluginDbResult = {
+  ok: boolean
+  id: string
+  /** 成功时是最新版本号，下次更新要带上。 */
+  rev?: string
+  /** `invalid` 参数不合法 / `conflict` rev 对不上 / `not-found` 文档不存在 / `quota` 超限 / `failed` 落盘出错 */
+  code?: 'invalid' | 'conflict' | 'not-found' | 'quota' | 'failed'
+  message?: string
+}
+
 export type PluginDocumentStore = {
-  /** 读取当前插件命名空间内的 JSON 文档。 */
+  /** 读取当前插件命名空间内的 JSON 文档（同步、遗留接口）。 */
   get: <T = unknown>(key: string) => T | null
-  /** 写入当前插件命名空间内的 JSON 文档。 */
+  /** 写入当前插件命名空间内的 JSON 文档（同步、遗留接口）。 */
   put: (key: string, value: unknown) => boolean
-  /** 删除当前插件命名空间内的 JSON 文档。 */
+  /** 删除当前插件命名空间内的 JSON 文档（同步、遗留接口）。 */
   remove: (key: string) => boolean
+
+  /** 文档型数据库。需要 `db:documents`。 */
+  documents: {
+    get: (id: string) => Promise<PluginDbDoc | null>
+    put: (doc: PluginDbDoc) => Promise<PluginDbResult>
+    remove: (target: string | PluginDbDoc) => Promise<PluginDbResult>
+    bulkDocs: (docs: PluginDbDoc[]) => Promise<PluginDbResult[]>
+    allDocs: (filter?: string | string[]) => Promise<PluginDbDoc[]>
+  }
+  /** 二进制附件（只建不改，单个 10 MB）。需要 `db:attachments`。 */
+  attachments: {
+    post: (id: string, data: Uint8Array | ArrayBuffer | number[], type?: string) => Promise<PluginDbResult>
+    get: (id: string) => Promise<Uint8Array | null>
+    getType: (id: string) => Promise<string | null>
+    remove: (id: string) => Promise<boolean>
+  }
+  /** 当前插件的存储占用与上限（字节）。**不需要权限**。 */
+  usage: () => Promise<{ usedBytes: number; limitBytes: number }>
 }
 
 export type PluginStringStore = {
@@ -471,8 +511,51 @@ export type PluginNetworkApi = {
   fetch: (input: string | Request, init?: RequestInit) => Promise<Response>
 }
 
+/** 一次输入模拟的结果。与其它 API 不同，这一组**永远回结果对象、不抛**。 */
+export type PluginInputResult = {
+  ok: boolean
+  /** `invalid` 参数不合法 / `unsupported` 环境不支持 / `no-target` 没有粘贴目标 / `no-focus` 交还焦点失败已中止 / `failed` 执行出错 */
+  code?: 'invalid' | 'unsupported' | 'no-target' | 'no-focus' | 'failed'
+  message?: string
+}
+
 export type ToolZenPluginApi = {
   pluginCode: string
+  /**
+   * 模拟键盘与鼠标。需要 `input:simulate`（`paste` 子组需要 `input:paste`）。
+   *
+   * **这是唯一能操作系统输入设备的一组**：调用时按键与鼠标事件真的发到系统上，
+   * 落到用户当前焦点所在的窗口。所有方法都回 `PluginInputResult`，不抛错。
+   */
+  input: {
+    /** 当前环境是否支持输入模拟。**不需要权限**。 */
+    isAvailable: () => Promise<boolean>
+    /** 模拟按下并松开一个键，可带修饰键（`ctrl` / `shift` / `alt` / `command`）。 */
+    tapKey: (key: string, modifiers?: string[]) => Promise<PluginInputResult>
+    /** 移动鼠标到屏幕物理像素坐标（多显示器下负坐标合法）。 */
+    moveMouse: (x: number, y: number) => Promise<PluginInputResult>
+    /** 点击；坐标省略则在当前位置点，且 x / y 必须同时给或同时省略。 */
+    click: (x?: number, y?: number) => Promise<PluginInputResult>
+    /** 双击；坐标规则同 `click`。 */
+    doubleClick: (x?: number, y?: number) => Promise<PluginInputResult>
+    /** 右键单击；坐标规则同 `click`。 */
+    rightClick: (x?: number, y?: number) => Promise<PluginInputResult>
+    /** 逐字模拟输入。**只支持 ASCII 可打印字符**（中文 / Emoji 会被拒，请用 `paste.text`）。 */
+    typeText: (text: string) => Promise<PluginInputResult>
+    /** 把文件拖出插件窗口。**必须在 dragstart 里先 preventDefault() 再调用**。 */
+    startDrag: (paths: string[]) => Promise<PluginInputResult>
+    /**
+     * 把内容粘贴进用户刚才在用的外部程序。需要 `input:paste`。
+     *
+     * 会收起宿主窗口、把系统焦点交还给目标程序并**复核**，失败时中止（不盲打，回 `no-focus`）。
+     * 会临时改写用户剪贴板，粘完立刻写回。
+     */
+    paste: {
+      text: (text: string) => Promise<PluginInputResult>
+      files: (paths: string[]) => Promise<PluginInputResult>
+      image: (source: string | Uint8Array | number[]) => Promise<PluginInputResult>
+    }
+  }
   /** 复制文本到系统剪贴板。 */
   copyText: (text: string) => Promise<boolean>
   /** 读取系统剪贴板中的纯文本；未授权或没有文本时返回空串。 */

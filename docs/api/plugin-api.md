@@ -31,11 +31,12 @@ API 按用途拆分为独立页面。每个分类页分别说明能力用途、�
 | [屏幕](/api/screen) | `desktopCapturer.getSources`、`capture.getStream`、`systemPreferences.getMediaAccessStatus`、`overlay.selectRegion`、`floatWindow.*`、`postFloatMessage` / `onFloatMessage`、`holdSessionReset`、`screenColorPick`、显示器查询、鼠标坐标和 DIP 坐标转换 |
 | [窗口](/api/window) | `hideMainWindow`、`hideMainWindowKeepAlive`、`holdSessionReset`、`outPlugin`、`setExpendHeight`、`detachWindow`、独立窗口 |
 | [用户](/api/user) | `pluginCode`、`getPluginInfo`、`getPluginConfig`、账号与插件身份边界 |
-| [数据存储](/api/db) | `db.get/put/remove`、`dbStorage.getItem/setItem/removeItem` |
+| [数据存储](/api/db) | `db.get/put/remove`、`dbStorage.getItem/setItem/removeItem`、`db.documents.*`（`_rev` 冲突检测、批量）、`db.attachments.*`（二进制，单个 10 MB）、`db.usage` |
 | [动态指令](/api/features) | `features[].cmds`、`clipboardRules`、进入动作、运行期增删入口（`setFeature` / `getFeatures` / `removeFeature`） |
 | [搜索框集成](/api/search) | `onMainPush`、`onPluginReady`、预挂载与推送结果的边界 |
 | [定时任务](/api/schedule) | `requestSchedule`、`getSchedules`、`removeSchedule`、`onScheduleTrigger`、cron 写法 |
 | [AI 能力](/api/ai) | `ai`、`allAiModels`、`registerTool`、函数调用循环、额度分档 |
+| [模拟操作](/api/simulate) | `input.tapKey`、`input.moveMouse` / `click` / `doubleClick` / `rightClick`、`input.typeText`、`input.startDrag`、`input.paste.text` / `files` / `image` |
 
 ## 通用约定
 
@@ -57,7 +58,9 @@ API 按用途拆分为独立页面。每个分类页分别说明能力用途、�
 - **运行期增删搜索入口需要 `feature:dynamic`**（`api.setFeature()` 等），**往搜索框推送结果需要 `feature:mainpush`**（`api.onMainPush()`，还需在功能上声明 `mainPush: true`）。推送回调在**每次按键时被同步调用**，必须快、必须稳。详见[搜索框集成](/api/search)。
 - **调用平台 AI 需要 `ai:chat`**（`api.ai()` / `api.allAiModels()`），**注册 AI 工具需要 `ai:tools`**（`api.registerTool()`）。**AI 调用消耗平台的付费额度**，插件额度与用户的内置对话额度**分开计算**（默认 50 次/天）。详见 [AI 能力](/api/ai)。
 - **枚举本机监听端口需要 `ports:read`**（`api.ports.list()`），**结束占用端口的进程需要 `ports:kill`**（`api.ports.kill()`）。`ports:kill` 是**破坏性**的：它杀掉整个进程，不是「关掉某个端口」；宿主不弹确认框，`confirmed: true` 必须由插件在用户确认后自己传，且只按 PID 定位、不支持按端口批量杀。详见[系统](/api/system#端口与进程portsread--portskill)。
-- `api.onPluginReady()`、`api.getNativeId()`、`api.getPluginLocalDataPath()` / `api.getPluginTempPath()` **不需要权限**（分别是「宿主通知插件已就绪」、设备标识、插件自己的目录）。
+- **文档型数据库需要 `db:documents`**（`api.db.documents.*`），**附件需要 `db:attachments`**（`api.db.attachments.*`）。与遗留的同步 `db.put/get/remove` 是两套：新的带 `_rev` 冲突检测与批量操作，存在主进程数据目录（单条 1 MB / 单附件 10 MB / 总量 100 MB）。**`_id` 只能用字母、数字、`.`、`_`、`-`**——冒号在 Windows 上是文件名非法字符。详见[数据存储](/api/db)。
+- **模拟键盘鼠标需要 `input:simulate`**（`api.input.*`），**把内容粘贴进其它程序需要 `input:paste`**（`api.input.paste.*`）。这是**唯一能操作系统输入设备**的一组：按键与鼠标事件真的发到系统上；`paste` 还会**临时改写用户剪贴板**并把焦点交还给别的程序。两项刻意分开——前者用户能看见、能打断，后者能让内容凭空出现在没预期的应用里。交还焦点失败时宿主会中止（绝不盲打）。详见[模拟操作](/api/simulate)。
+- `api.input.isAvailable()`、`api.onPluginReady()`、`api.getNativeId()`、`api.getPluginLocalDataPath()` / `api.getPluginTempPath()` **不需要权限**（分别是「这台机器能不能模拟输入」、宿主通知插件已就绪、设备标识、插件自己的目录）。
 - 剪贴板读写会按 `manifest.permissions` 做能力检查；未声明权限时返回空值或 `false`。
 - 插件不能直接调用 Node.js、Electron 主进程、`require` 或内部 IPC。
 - `window.toolzen` 是宿主内部 bridge，不是第三方插件的稳定 API。
