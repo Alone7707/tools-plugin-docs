@@ -98,6 +98,27 @@ await api.removeFeature('wiki')
 
 用户复制文件后唤出客户端时，声明了文件指令的插件会作为「快捷识别」候选出现。命中后 `enterAction.type` 为 `'file'`：`payload` 是绝对路径用 `\n` 连接的结果，绝对路径数组在 `enterAction.files` 中。`clipboardRules` 里的 `matchType: "file"` 是等效的另一种声明方式；插件也可以进入后主动调用 `api.readClipboardFiles()` 拉取路径。
 
+文件指令和剪贴板文件规则都支持可选的 `extensions`。例如，Markdown 文件入口使用：
+
+```json
+{
+  "features": [
+    {
+      "name": "打开 Markdown 文件",
+      "code": "open_file",
+      "cmds": [{ "type": "file", "extensions": [".md"] }]
+    }
+  ],
+  "clipboardRules": [
+    { "name": "Markdown 文件", "matchType": "file", "extensions": [".md"] }
+  ]
+}
+```
+
+扩展名必须带前导点，按文件名最后一段扩展名匹配并忽略大小写。配置后排除文件夹，空数组不匹配文件；省略字段时保持原行为。混合复制时，仅有匹配文件的插件显示入口，`enterAction.files` 和 `payload` 只包含该入口接收的路径，卡片说明也使用匹配数量。
+
+同一功能的多个文件指令合并匹配，宿主选择首个命中的功能；没有功能命中时再合并文件剪贴板规则。已有的未限制文件指令仍会接收全部路径，限制格式时需同时给它增加 `extensions`。按插件名打开同样遵守过滤条件；`api.readClipboardFiles()` 仍返回原始列表。字段校验与保存规则见[清单](/manifest#剪贴板文件与快捷识别)。
+
 ## 读取命中结果
 
 指令命中后，通过 `enterAction` 或 `onPluginEnter` 获取功能编码和载荷：

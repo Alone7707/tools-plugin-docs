@@ -152,7 +152,7 @@ src/main.js  →  pnpm build  →  dist/index.js
 | 正则 | `{ "type": "regex", "match": "^#[0-9a-f]{6}$", "flags": "i" }` | 搜索输入整体匹配正则；`match` 最多 300 个字符且必须可编译 | `regex` |
 | 长文本 | `{ "type": "over", "minLength": 20, "maxLength": 5000 }` | 输入长度在区间内；两个边界都可省略，默认最小 1、最大 10000 | `over` |
 | 图片 | `{ "type": "img" }` | 搜索框出现剪贴板或粘贴图片候选 | `img` |
-| 文件 | `{ "type": "file" }` | 搜索框出现剪贴板文件候选 | `file` |
+| 文件 | `{ "type": "file", "extensions": [".md"] }` | 剪贴板中存在匹配文件时显示快捷识别入口；`extensions` 可选，未配置时接收全部路径 | `file` |
 
 字符串指令最多 30 个字符。`over` 的 `minLength`、`maxLength` 会转为正整数；不填或不是正数时使用运行时默认边界。主入口直接打开插件时，`enterAction.type` 为 `open`。
 
@@ -181,6 +181,8 @@ src/main.js  →  pnpm build  →  dist/index.js
 
 插件通过 `api.getEnterAction()` 或 `api.onPluginEnter()` 读取进入动作。动作中的 `payload` 是命中的文本，图片指令时通常是图片 data URL。
 
+文件指令的 `extensions` 是可选字符串数组，每项带前导点，例如 `[".md", ".txt"]`。匹配忽略大小写，并使用文件名最后一段扩展名；配置后排除文件夹，空数组不匹配任何文件。完整语义见下文[剪贴板文件与快捷识别](#剪贴板文件与快捷识别)。
+
 ## `clipboardRules` 剪贴板规则
 
 当用户通过全局快捷键唤出客户端时，宿主会检查剪贴板内容。命中规则后，内容会被填入搜索框并显示插件入口。剪贴板里是文件时走单独的「快捷识别」链路，见下文[剪贴板文件与快捷识别](#剪贴板文件与快捷识别)。每条规则包含：
@@ -192,6 +194,7 @@ src/main.js  →  pnpm build  →  dist/index.js
 | `example` | `string` | 否 | 最多 200 个字符 | 商店详情中展示的示例。 |
 | `action` | `string` | 否 | 最多 200 个字符 | 命中后执行的动作说明。 |
 | `matchType` | `string` | 否 | `json` / `regex` / `url` / `timestamp` / `color` / `image` / `file` | 剪贴板匹配类型。 |
+| `extensions` | `string[]` | 否 | 每项为带前导点的扩展名，无路径或通配符，如 `[".md"]` | 仅用于 `file` 规则；忽略大小写，配置后排除文件夹。省略时保持原行为，空数组不匹配文件。 |
 | `regex` | `string` | 条件必填 | `matchType` 为 `regex` 时必填，最多 300 个字符且必须可编译 | 自定义正则表达式。 |
 | `regexFlags` | `string` | 否 | JavaScript 正则标志；未填写时使用 `i` | 自定义正则标志。 |
 
@@ -205,7 +208,7 @@ src/main.js  →  pnpm build  →  dist/index.js
 | `timestamp` | 10 位或 13 位数字时间戳。 |
 | `color` | `#RGB`、`#RRGGBB`、`#RRGGBBAA`，或 `rgb(a)` / `hsl(a)` 颜色值。 |
 | `image` | `data:image/…` 图片 data URL。 |
-| `file` | 剪贴板里是文件或文件夹列表（绝对路径）。 |
+| `file` | 剪贴板里有匹配的绝对路径；未配置 `extensions` 时包含文件和文件夹，配置后只接收匹配扩展名的文件。 |
 
 正则应尽量短小、范围明确，避免灾难性回溯或匹配所有文本，防止抢占其他插件的剪贴板入口。
 
@@ -236,9 +239,9 @@ src/main.js  →  pnpm build  →  dist/index.js
 
 1. 用户在系统文件管理器中复制文件或文件夹。
 2. 用户按下 ToolZen 的呼出快捷键。
-3. 宿主读取剪贴板中的绝对路径，把这些插件显示为「快捷识别」候选。
+3. 宿主读取剪贴板中的绝对路径，并按各插件的 `extensions` 过滤；只有存在匹配文件的插件显示为「快捷识别」候选。
 4. 用户点击候选卡片，或在剪贴板持有文件时按插件名打开插件。
-5. 插件以 `enterAction = { code, type: 'file', payload, files }` 被打开：`type` 为 `'file'`，`payload` 是绝对路径用 `\n` 连接的结果，`files` 是同一批绝对路径的数组。
+5. 插件以 `enterAction = { code, type: 'file', payload, files }` 被打开：`type` 为 `'file'`，`files` 只包含此入口匹配的绝对路径，`payload` 是同一批路径用 `\n` 连接的结果。
 
 让插件进入这个候选列表有两种声明方式，任选其一：
 
@@ -270,6 +273,29 @@ src/main.js  →  pnpm build  →  dist/index.js
 ```
 
 进入动作里有文件不等于拿到文件读写权限。要读取**信息**或改名，需在 `permissions` 中声明 `file:read` / `file:write`；要读取**文件内容**（`api.file.read`），还需额外声明 `file:read-content`。细节见[文件](/api/file)与[事件、类型与错误](/api/contracts)。
+
+只接收 Markdown 文件的清单可以同时声明文件指令和剪贴板规则：
+
+```json
+{
+  "features": [
+    {
+      "name": "打开 Markdown 文件",
+      "code": "open_file",
+      "cmds": [{ "type": "file", "extensions": [".md"] }]
+    }
+  ],
+  "clipboardRules": [
+    { "name": "Markdown 文件", "matchType": "file", "extensions": [".md"] }
+  ]
+}
+```
+
+复制 `README.MD`、`notes.txt` 和 `archive.md` 文件夹时，这个入口只接收 `README.MD`；卡片说明也只统计匹配文件。按插件名打开时同样应用过滤条件，默认携带文件进入动作仍需声明 `clipboard:read`。
+
+同一功能的多条文件指令合并匹配，优先进入首个命中的功能；没有功能命中时，合并文件剪贴板规则并使用 `clipboard` 入口。已有的 `{ "type": "file" }` 指令和文件规则也应配置同样的 `extensions`，否则未限制的声明仍会匹配全部路径。
+
+清单校验、插件包上传、商店存储与本地安装均保留 `extensions`，并将其规范为小写、去重。该字段只过滤宿主生成的入口与进入动作，不改变 `api.readClipboardFiles()` 返回的原始剪贴板路径列表。
 
 ## `config` 默认配置
 

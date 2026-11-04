@@ -2,7 +2,7 @@ export type PluginEnterAction = {
   code: string
   type: 'open' | 'text' | 'regex' | 'over' | 'img' | 'file'
   payload: string
-  /** type 为 'file' 时的绝对路径列表；payload 是同一批路径用 \n 连接的结果。 */
+  /** type 为 'file' 时该入口接收的绝对路径列表；配置 extensions 后仅含匹配的非目录文件，payload 是同一批路径用 \n 连接的结果。 */
   files?: string[]
 }
 

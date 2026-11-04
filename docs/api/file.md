@@ -41,6 +41,8 @@
 
 用户在系统文件管理器里复制文件后按下呼出快捷键，宿主读到剪贴板里的绝对路径，把声明了 `matchType: "file"` 或 `cmds: [{ "type": "file" }]` 的插件列为「快捷识别」候选。用户点击候选卡片（或在剪贴板持有文件时按插件名打开插件）后，插件收到的进入动作是：
 
+这两种文件声明都可增加 `extensions`，如 `{ "type": "file", "extensions": [".md"] }` 或 `{ "name": "Markdown 文件", "matchType": "file", "extensions": [".md"] }`。宿主按文件名最后一段扩展名匹配，忽略大小写；配置后排除文件夹，空数组不匹配文件，未配置时保持原行为。没有匹配文件就不显示入口；混合复制时，仅将匹配路径写入 `files`，并用同一份列表生成 `payload`。完整清单示例见[清单](/manifest#剪贴板文件与快捷识别)。
+
 ```ts
 enterAction = {
   code: 'clipboard',                                               // 剪贴板识别入口为 clipboard；带 code 的指令入口用插件声明的编码
@@ -62,9 +64,13 @@ const removeEnter = api && api.onPluginEnter
 
 `payload` 与 `files` 是同一批路径的两种形式，只为照顾只读字符串的插件。独立窗口里的进入动作会被**规范化**，不保证仍带 `files`，需要在任何窗口都拿到文件列表的插件应改为调用 `api.readClipboardFiles()`。
 
+按插件名打开时，默认文件进入动作仍需 `clipboard:read`，并遵守文件声明的过滤条件。只支持特定格式时，原有的未限制文件指令和文件规则也应增加 `extensions`，否则仍会匹配所有路径。
+
 ## readClipboardFiles
 
 读取系统剪贴板中文件（或文件夹）的绝对路径。需要 `clipboard:read`。剪贴板里没有文件时返回空数组；只返回此刻真实存在的路径，并且已经去重。
+
+该方法返回原始路径列表，不应用清单中的 `extensions`。需要直接读取剪贴板或在独立窗口处理文件的插件，应自行按支持的扩展名过滤，并用文件元数据排除目录。
 
 ```ts
 api.readClipboardFiles(): Promise<string[]>
