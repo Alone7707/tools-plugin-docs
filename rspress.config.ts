@@ -14,7 +14,7 @@ const siteConfigOptions = {
       { text: '3. 选择插件', link: '/select-plugin' },
       { text: '4. 调试', link: '/debugging' },
       { text: '5. 构建插件包', link: '/build-plugin' },
-      { text: '6. 到开发者后台上传插件', link: '/release' },
+      { text: '6. 提交到 GitHub 发布', link: '/release' },
       { text: 'API 参考', link: '/api/plugin-api' }
     ],
     sidebar: {
@@ -27,7 +27,7 @@ const siteConfigOptions = {
             { text: '3. 选择插件', link: '/select-plugin' },
             { text: '4. 调试', link: '/debugging' },
             { text: '5. 构建插件包', link: '/build-plugin' },
-            { text: '6. 到开发者后台上传插件', link: '/release' }
+            { text: '6. 提交到 GitHub 发布', link: '/release' }
           ]
         },
         {
@@ -59,7 +59,7 @@ const siteConfigOptions = {
             { text: '动态指令', link: '/api/features' },
             { text: '搜索框集成', link: '/api/search' },
             { text: '定时任务', link: '/api/schedule' },
-            { text: 'AI 能力', link: '/api/ai' },
+            { text: 'AI 能力（平台已停用）', link: '/api/ai' },
             { text: '类型与契约', link: '/api/contracts' },
             { text: 'TypeScript 类型', link: '/api/types' }
           ]
