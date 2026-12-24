@@ -9,7 +9,7 @@
 | | `permissions` | `requires` / `optional` / `minApiLevel` |
 | --- | --- | --- |
 | 管什么 | **安全**：插件获准做什么 | **兼容**：宿主会不会做 |
-| 谁来判 | 服务端审核 + 用户知情同意 + 运行期权限门 | 客户端在**加载插件之前**判定 |
+| 谁来判 | 维护者 PR 审核 + 用户知情同意 + 运行期权限门 | 客户端在**加载插件之前**判定 |
 | 不满足时 | 调用被拦截（返回空值或抛错） | 缺 `requires` 拒绝打开；缺 `optional` 只提示降级 |
 | 缺失的原因 | 插件没声明（改 manifest 重发即可） | 客户端版本旧（要升级客户端） |
 
@@ -43,8 +43,8 @@
 | `schedule:request` | 申请定时任务，到点由宿主触发（**插件没运行时也会被拉起**） | `api.requestSchedule()`、`api.getSchedules()`、`api.removeSchedule()`、`api.onScheduleTrigger()` | **能让插件在用户没打开它的时候被自动唤起**。只在用户明确需要「定期自动做某事」时才申请，任务名要说清干什么；不要用它做后台轮询 |
 | `feature:dynamic` | 运行期增删自己的搜索入口 | `api.setFeature()`、`api.getFeatures()`、`api.removeFeature()` | **会改主界面上用户能看到的入口**。入口名要如实描述它打开什么，不要伪装成别的插件或系统功能 |
 | `feature:mainpush` | 在主搜索框里推送内容（用户每打一个字都会被调用一次） | `api.onMainPush()` | 输入是**同步热路径**，回调要快、要稳；推送项要真的与用户输入相关，不要塞广告或常驻项 |
-| `ai:chat` | 调用平台 AI 模型 | `api.ai()`、`api.allAiModels()` | **消耗平台的付费额度**。插件额度与用户的内置对话额度**分开计算**（默认每人每天 50 次，所有插件合计），插件烧光自己那档不影响用户对话；但请勿循环调用或在后台空转，并在界面上如实显示剩余次数 |
-| `ai:tools` | 把插件能力注册成 AI 可调用的工具 | `api.registerTool()` | 工具的 `description` 是模型判断「什么时候该用」的唯一依据，写清副作用；工具有副作用的（写文件、发请求）要谨慎，模型可能在你没预期的时候调用它 |
+| `ai:chat` | 旧平台 AI（已停用） | `api.ai()`、`api.allAiModels()` | **ToolZen 平台 AI 已停用**：`api.ai()` 会报错，`api.allAiModels()` 返回空数组，`ai:chat` 也不再登记为宿主能力。第三方插件应使用自己的模型配置和 `api.network.fetch()`，不要依赖平台账号或额度 |
+| `ai:tools` | 把插件能力注册成 AI 可调用的工具（保留的宿主能力） | `api.registerTool()` | 工具的 `description` 是模型判断「什么时候该用」的唯一依据，写清副作用；平台 AI 已停用，注册工具不等于获得模型调用能力 |
 | `ports:read` | 枚举本机监听端口与端口上的进程（地址、端口、协议、PID、进程名、进程路径） | `api.ports.list()` | 会把本机正在监听的服务与对应进程暴露给插件；只在用户要排查端口占用时读取，不要长期缓存或上报 |
 | `ports:kill` | 结束占用端口的进程（**破坏性**） | `api.ports.kill()` | **会杀掉用户机器上正在运行的进程，可能中断他的工作**。宿主不弹确认框，插件必须自己先向用户确认，并显示进程名与 PID；只按 PID 定位，不要按端口猜 |
 | `input:simulate` | 模拟键盘鼠标：按键、移动 / 点击、逐字输入、把文件拖出去 | `api.input.tapKey()` 等 | **按键与鼠标事件是真的发到系统上的**，落到用户当前焦点所在的窗口。只在用户明确要求「帮我操作一下」时用；提供停止或撤销的办法 |
@@ -53,6 +53,8 @@
 | `db:attachments` | 二进制附件：图片、PDF、导出文件 | `api.db.attachments.*` | 单个 10 MB，计入同一份总量配额；**只建不改**，要换内容请换 id |
 
 **权限与能力同名，但两者是两条独立的轴**：`permissions` 管「插件获准做什么」，`requires` / `optional` 管「宿主会不会做」。详见[版本与兼容性](/compatibility)。
+
+端口能力有单独的错误契约：`api.ports.list()` 会按 `code` 区分 `unsupported`、`permission-denied` 和 `failed`；`api.ports.kill()` 权限不足时返回 `permission-denied` 并带 `requiredPermission: 'ports:kill'`，不要再返回 `invalid`。详见[端口与进程](/api/system#端口与进程portsread--portskill)。
 
 有几项能力**不需要权限**，但仍登记在能力清单里（便于老客户端被 `requires` 拦下）：`api.renderQrCode()`（纯计算）、`api.getLocalAddresses()`（只读本机网卡）、`api.holdSessionReset()` / `api.hideMainWindowKeepAlive()`（只是「别把我卸载掉」）、`api.getNativeId()` / `api.getPluginLocalDataPath()` / `api.getPluginTempPath()`（设备标识与插件自己的目录）、`api.onPluginReady()`（宿主通知插件「你已就绪」）。
 
