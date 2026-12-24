@@ -13,9 +13,9 @@
 
 | 场景 | 加载方式 | 修改后处理 |
 | --- | --- | --- |
-| 本地调试 | 客户端托管 `dist` 入口，附带重载指纹 | Vite 重建后点击“重新加载” |
-| 已安装插件 | `entryUrl?v=<version>` | 必须递增 `version` 并重新安装/更新 |
-| 独立窗口 | 复用同一插件上下文和版本 | 由宿主绑定入口和 `pluginCode` |
+| 本地调试 | 客户端在 `127.0.0.1` 临时托管 `dist`，附带重载指纹 | Vite 重建后自动重载或点击“重新加载” |
+| 已安装插件 | 客户端下载并校验 `package.zip`，保存到本地 `installed-plugins/`，通过 `toolzen-plugin://` 加载 | 递增 `version`，重新发布 GitHub 插件目录后由客户端更新 |
+| 独立窗口 | 复用同一插件上下文和本地版本 | 由宿主绑定入口和 `pluginCode` |
 
 ## 兼容性策略
 
@@ -29,7 +29,7 @@
 
 这是理解本页其余内容的**前提**，值得单独说清楚。
 
-你的插件代码是远程 ESM，改完发布即生效，用户下次打开就是新版。但**插件能调用的宿主能力长在客户端里**——宿主多会一样东西，就必须发一版客户端。而总有一部分用户停在旧版本没更新。
+插件源码通过 GitHub Actions 打包并发布到公开目录，客户端安装后使用本地版本；你必须递增 `version` 并发布新目录，客户端才会更新。而**插件能调用的宿主能力长在客户端里**——宿主多会一样东西，就必须发一版客户端，总有一部分用户停在旧版本没更新。
 
 所以「我的插件在旧客户端上会怎样」不是意外情况，而是**必然要面对的常态**。下面两节给出两条应对路径，**优先用第二条**。
 
@@ -103,7 +103,7 @@ if (supports(api, 'screen:capture')) {
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `minApiLevel` | `number` | 宿主 API 级别下限。不声明 = 不挑宿主。可以不写，让宿主按 `requires` 推导；写了就必须 ≥ `requires` 隐含的级别，否则上传会被打回 |
+| `minApiLevel` | `number` | 宿主 API 级别下限。不声明 = 不挑宿主。可以不写，让宿主按 `requires` 推导；写了应与 `requires` 隐含级别保持一致，客户端取两者中更严的值 |
 | `requires` | `string[]` | **硬依赖**的宿主能力，最多 12 项。缺任一项，宿主拒绝打开并显示升级提示页 |
 | `optional` | `string[]` | **可选**能力，最多 12 项。缺失时插件照常加载，宿主在界面上提示「有几项功能在当前客户端不可用」 |
 
@@ -125,12 +125,12 @@ if (supports(api, 'screen:capture')) {
 | 5 | `system:shell`、`clipboard:write-files` |
 | 6 | `schedule:request` |
 | 7 | `feature:dynamic`、`feature:mainpush`、`plugin:ready` |
-| 8 | `ai:chat`、`ai:tools` |
+| 8 | `ai:tools` |
 | 9 | `ports:read`、`ports:kill` |
 | 10 | `input:simulate`、`input:paste` |
 | 11 | `db:documents`、`db:attachments` |
 
-**能力名与 `permissions` 同名，但两者是两条独立的轴**，别混：`permissions` 管「插件获准做什么」（服务端审核 + 运行期权限门），`requires` / `optional` 管「宿主会不会做」（客户端在加载前判定）。两个条件都满足才能真正调用。其中 `qrcode:render`、`plugin:ready` 属于「宿主得有、但不需要授权」的能力——它们只登记在能力清单里，不进权限白名单。详见[权限与能力矩阵](/permissions)。
+**能力名与 `permissions` 同名，但两者是两条独立的轴**，别混：`permissions` 管「插件获准做什么」（PR 审核 + 运行期权限门），`requires` / `optional` 管「宿主会不会做」（客户端在加载前判定）。两个条件都满足才能真正调用。其中 `qrcode:render`、`plugin:ready` 属于「宿主得有、但不需要授权」的能力——它们只登记在能力清单里，不进权限白名单。`ai:chat` 是已停用的旧平台 AI 能力，不再作为宿主能力登记；依赖它的旧插件会被加载前拦截并显示停用说明。详见[权限与能力矩阵](/permissions)。
 
 > **不要用 `getAppVersion()` 判断能力。** 版本号里既有修 bug 也有加能力，拿它比较迟早误判。判断能力请用 `apiLevel` 或 `hasCapability()`。
 
@@ -139,7 +139,7 @@ if (supports(api, 'screen:capture')) {
 - **能用降级解决的，一律写 `optional`，别写 `requires`。** `requires` 意味着「这个插件在旧客户端上完全不能用」，对用户是硬伤害；
 - **只有「整个插件在旧客户端上毫无意义」时才写 `requires`**（例如纯录屏插件）；
 - 不写任何兼容字段是合法的（等价于「不挑宿主」），但插件里就该用上面的探测兜住新能力；
-- **权限与能力是两条独立的轴**：`permissions` 管安全（我要读你的剪贴板，服务端审核、用户知情），`requires` / `optional` 管兼容（宿主得会屏幕采集）。两者都要满足才能真正调用。同一个名字会同时出现在两边，但回答的问题不同。
+- **权限与能力是两条独立的轴**：`permissions` 管安全（我要读你的剪贴板，PR 审核、用户知情），`requires` / `optional` 管兼容（宿主得会屏幕采集）。两者都要满足才能真正调用。同一个名字会同时出现在两边，但回答的问题不同。
 
 ### 商店里用户会看到什么
 
@@ -149,14 +149,18 @@ if (supports(api, 'screen:capture')) {
 - 未安装的用户点「安装」会被拦下（避免白装一次再卸载）；
 - 已经装过的用户仍能打开，看到的是升级提示页。
 
-## 服务端上传校验
+## 发布与兼容性校验
 
-`minApiLevel` / `requires` / `optional` 会在上传时校验，以下情况会被打回（HTTP 400）：
+GitHub Actions 会在 PR 和 `main` 发布时构建 `dist`、检查 manifest 必填字段、入口文件与发布包限制；客户端加载公开目录时还会再次规范化 `minApiLevel` / `requires` / `optional`。
 
-- 未知能力名（只认上面级别对照表里登记过的）；
-- 同一能力同时出现在 `requires` 和 `optional`；
-- `minApiLevel` 不是 ≥ 1 的整数，或超过上限；
-- `minApiLevel` 低于 `requires` 隐含的级别（自相矛盾，客户端会按更严的那个执行）。
+提交前请自行检查以下兼容性约定：
+
+- `requires` / `optional` 只填写当前能力级别对照表中登记过的能力名；
+- 同一能力不要同时出现在 `requires` 和 `optional`；
+- `minApiLevel` 应为 ≥ 1 的整数，并与 `requires` 隐含级别保持一致（客户端按两者中更严的值执行）；
+- 停用的 `ai:chat` 不要写进 `requires`，否则旧插件会被指向更新客户端/停用提示。
+
+字段规则见 [manifest.json 字段参考](/manifest)，发布流程见[提交到 GitHub 发布](/release)。
 
 ## 发布前兼容性清单
 
