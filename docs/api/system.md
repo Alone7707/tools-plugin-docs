@@ -578,7 +578,11 @@ type PluginPortEntry = {
 api.ports.list(): Promise<{
   ok: boolean
   ports: PluginPortEntry[]
-  message?: string       // ok 为 false 时的原因
+  /** unsupported=宿主版本不支持；permission-denied=清单未声明 ports:read；failed=底层枚举失败 */
+  code?: 'unsupported' | 'permission-denied' | 'failed'
+  message?: string
+  /** 权限不足时固定为 ports:read */
+  requiredPermission?: 'ports:read'
 }>
 
 api.ports.kill(request: {
@@ -589,8 +593,9 @@ api.ports.kill(request: {
   confirmed: boolean                 // 必须为 true，否则不执行
 }): Promise<{
   ok: boolean
-  code?: 'not-confirmed' | 'invalid' | 'not-found' | 'denied' | 'failed'
+  code?: 'not-confirmed' | 'invalid' | 'not-found' | 'denied' | 'permission-denied' | 'unsupported' | 'failed'
   message?: string
+  requiredPermission?: 'ports:kill'
   pid?: number
 }>
 ```
@@ -600,8 +605,13 @@ api.ports.kill(request: {
 ```js
 const listed = await api.ports.list()
 if (!listed.ok) {
-  // 平台不支持、系统命令不可用（比如没装 lsof）等，message 里是原因。
-  api.toast(`读不到端口列表：${listed.message || '未知原因'}`)
+  if (listed.code === 'unsupported') {
+    api.toast('当前客户端版本不支持端口枚举，请升级 ToolZen')
+  } else if (listed.code === 'permission-denied') {
+    api.toast(listed.message || '插件未声明 ports:read 权限，请更新或重新安装插件')
+  } else {
+    api.toast(`读取端口列表失败：${listed.message || '未知原因'}`)
+  }
   return
 }
 
@@ -613,14 +623,22 @@ if (hit) {
 ```
 
 - 返回**所有监听中的端口**，IPv4 与 IPv6、tcp 与 udp 都在内。同一个端口可能出现在多条记录里（不同地址、不同协议，或同端口被多个进程共享）。
-- `ok: false` 时 `ports` 是**空数组**，`message` 说明原因。空数组也可能只是「真没有监听端口」，两者要用 `ok` 区分。
+- `ok: false` 时通常 `ports` 为空数组，`message` 给出可读原因；空数组也可能只是「真没有监听端口」，两者要用 `ok` 区分。
 - `pid` / `processName` / `processPath` 是**尽力而为**的：系统不给权限或进程已退出时回 `0` / 空串，不要把空进程名当成「无主端口」。
+
+失败原因由 `code` 区分：
+
+| `code` | 场景 | 插件应如何处理 |
+| --- | --- | --- |
+| `unsupported` | 客户端 apiLevel < 9，或没有端口枚举接口 | 提示用户升级 ToolZen 客户端；不要把问题归因于插件权限 |
+| `permission-denied` | 插件清单没有声明 `ports:read` | 展示 `message`，提示更新或重新安装插件；响应会同时带 `requiredPermission: 'ports:read'` |
+| `failed` | 系统命令不可用、超时或返回异常 | 展示 `message` 中的真实原因，并提供重试入口 |
 
 ### kill：结束进程
 
 `kill` 结束的是**整个进程**，不是「关掉某个端口」。一个进程往往同时占着好几个端口，把它们一起断开；进程里正在跑的任务也会一并终止。这件事无法撤销，**调用前必须让用户确认**。
 
-宿主**不会**自己弹确认框。`confirmed` 不为 `true` 时直接回 `{ ok: false, code: 'not-confirmed' }`，不会做任何事——这是硬门槛，不存在「默认放行」。
+宿主**不会**自己弹确认框。`confirmed` 不为 `true` 时直接回 `{ ok: false, code: 'not-confirmed' }`，不会做任何事——这是硬门槛，不存在「默认放行」。渲染层和主进程会各自校验一次。
 
 ```js
 const listed = await api.ports.list()
@@ -635,7 +653,6 @@ if (!ok) return
 const result = await api.ports.kill({ pid: hit.pid, port: 3000, protocol: hit.protocol, confirmed: true })
 
 if (!result.ok) {
-  // code: 'invalid' / 'not-found' / 'denied' / 'failed'，message 里是具体原因。
   api.toast(`结束进程失败：${result.message || result.code}`)
 }
 ```
@@ -647,10 +664,14 @@ if (!result.ok) {
 | `code` | 含义 |
 | --- | --- |
 | `not-confirmed` | `confirmed` 不是 `true`，未执行 |
-| `invalid` | 请求不合法，如 `pid` 不是正整数 |
+| `invalid` | 请求不合法，如 `pid` 不是正整数或结束宿主自身 |
+| `permission-denied` | 插件未声明 `ports:kill`；同时返回 `requiredPermission: 'ports:kill'`，不是参数错误 |
+| `unsupported` | 客户端版本过低或没有结束进程接口 |
 | `not-found` | 该 PID 不存在，或进程已经退出 |
-| `denied` | 系统拒绝（权限不足、进程受保护） |
+| `denied` | 系统层面拒绝（权限不足、进程受保护） |
 | `failed` | 其它失败，`message` 里是系统给出的原因 |
+
+注意 `permission-denied` 与 `denied` 的区别：前者是**插件清单没有声明 `ports:kill`**，后者是插件已声明权限但操作系统拒绝了这次结束操作。
 
 ### 平台差异
 
@@ -659,12 +680,12 @@ if (!result.ok) {
 | Windows | `netstat -ano` 取端口与 PID，再补进程名与路径 | `taskkill`；`force: true` 时带 `/F` |
 | macOS / Linux | `lsof` 取监听端口与进程 | 向 PID 发信号；`force: true` 时用 `SIGKILL`，否则 `SIGTERM` |
 
-- **`lsof` 不存在时 `list()` 回 `ok: false`**（`ports` 为空数组，`message` 说明原因）。精简过的 Linux 容器、部分定制系统上没有 `lsof`，插件要把这条路径当成正常结果处理，而不是让界面停在「加载中」。
+- **`lsof` 不存在时 `list()` 回 `ok: false, code: 'failed'`**（`ports` 为空数组，`message` 说明原因）。精简过的 Linux 容器、部分定制系统上没有 `lsof`，插件要把这条路径当成正常结果处理，而不是让界面停在「加载中」。
 - macOS 上 `lsof` 也可能因为系统权限（TCC）看不到别的用户的进程，此时那些端口的进程字段会退化为 `0` / 空串。
 
-### 老客户端上
+### 老客户端与 manifest 声明
 
-这两项能力在 **apiLevel 9** 引入。老宿主的 `api.ports` 整个不存在，直接调用会抛 `TypeError`：
+这两项能力在 **apiLevel 9** 引入。老宿主的 `api.ports` 整个不存在，直接调用会抛 `TypeError`，所以兼容代码仍要先探测：
 
 ```js
 if (typeof api?.ports?.list !== 'function') {
@@ -673,4 +694,17 @@ if (typeof api?.ports?.list !== 'function') {
 }
 ```
 
-用 `api.ports.list` 的插件应在 manifest 里声明 `optional: ["ports:read"]`（杀进程再加 `ports:kill`），让老客户端在加载前就把缺失项告诉用户；只有整个插件都依赖端口能力时才写 `requires`。详见[版本与兼容性](/compatibility)。
+如果当前宿主的端口入口存在、但底层接口缺失，`api.ports.list()` 会返回 `code: 'unsupported'`，不会抛异常；插件缺失权限时返回 `code: 'permission-denied'`，不要误报成客户端版本问题。
+
+使用端口枚举的插件应在 manifest 中声明对应权限，并按兼容性策略填写能力声明。若整个插件依赖端口枚举（例如端口释放大师），推荐：
+
+```json
+{
+  "permissions": ["ports:read", "ports:kill"],
+  "minApiLevel": 9,
+  "requires": ["ports:read"],
+  "optional": ["ports:kill"]
+}
+```
+
+`ports:kill` 是破坏性能力，能降级时写 `optional`；插件应只在用户明确确认后调用它。详见[版本与兼容性](/compatibility)和[权限与能力矩阵](/permissions)。
