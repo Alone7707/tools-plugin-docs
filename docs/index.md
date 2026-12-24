@@ -1,6 +1,6 @@
 # ToolZen 插件开发
 
-ToolZen 插件是由桌面端动态加载的 Vue 3 ESM 组件。插件运行在 Electron 的渲染层，但第三方代码不应直接依赖 Node.js、Electron 主进程或任意 IPC 通道。
+ToolZen 插件是由桌面端动态加载的 Vue 3 ESM 组件。插件商店由 GitHub 插件仓库和 GitHub Actions 维护，不再依赖 ToolZen 后台。插件运行在 Electron 的渲染层，但第三方代码不应直接依赖 Node.js、Electron 主进程或任意 IPC 通道。
 
 ## 先记住三条边界
 
@@ -17,7 +17,7 @@ ToolZen 插件是由桌面端动态加载的 Vue 3 ESM 组件。插件运行在 
 | 3. 选择插件 | [登记插件目录](/select-plugin) |
 | 4. 调试 | [打开插件并重新加载](/debugging) |
 | 5. 构建插件包 | [生成正式 dist 产物](/build-plugin) |
-| 6. 到开发者后台上传插件 | [上传构建后的 dist](/release) |
+| 6. 提交到 GitHub 发布 | [向插件仓库提交 PR 并自动发布](/release) |
 
 ## API 参考
 
@@ -26,6 +26,6 @@ ToolZen 插件是由桌面端动态加载的 Vue 3 ESM 组件。插件运行在 
 | 目标 | 文档 |
 | --- | --- |
 | 浏览 API 分类 | [API 参考](/api/plugin-api) |
-| 调用线上 HTTP API | [https://toolzen.top](https://toolzen.top) |
+| 插件源码与发布仓库 | [Alone7707/Toolzen-plugin](https://github.com/Alone7707/Toolzen-plugin) |
 
 API 参考按能力分类展示宿主提供给插件的公开接口。
