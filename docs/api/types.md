@@ -1,6 +1,6 @@
 # TypeScript 类型参考
 
-ToolZen 当前直接加载的是原生 JavaScript ESM；TypeScript 或 Vue SFC 需要在本地构建为符合规范的 `.js` / `.mjs` 文件后再上传。类型声明用于编辑器提示，不会注入运行时。
+ToolZen 当前直接加载的是原生 JavaScript ESM；TypeScript 或 Vue SFC 需要在本地构建为符合规范的 `.js` / `.mjs` 文件后再发布。类型声明用于编辑器提示，不会注入运行时。
 
 ## 下载声明文件
 
@@ -64,6 +64,11 @@ type PluginFileWriteRequest = { path: string; name?: string; data: ArrayBuffer |
 type PluginFileWriteResult = { ok: boolean; path?: string; code?: 'invalid' | 'not-granted' | 'EFBIG' | 'failed'; message?: string }
 type PluginNetworkApi = { fetch: (input: string | Request, init?: RequestInit) => Promise<Response> }
 
+type PluginPortEntry = { address: string; port: number; protocol: 'tcp' | 'udp'; pid: number; processName: string; processPath: string }
+type PluginPortListResult = { ok: boolean; ports: PluginPortEntry[]; code?: 'unsupported' | 'permission-denied' | 'failed'; message?: string; requiredPermission?: 'ports:read' }
+type PluginPortKillRequest = { pid: number; port?: number; protocol?: 'tcp' | 'udp'; force?: boolean; confirmed: boolean }
+type PluginPortKillResult = { ok: boolean; code?: 'not-confirmed' | 'invalid' | 'not-found' | 'denied' | 'permission-denied' | 'unsupported' | 'failed'; message?: string; requiredPermission?: 'ports:kill'; pid?: number }
+
 type PluginDesktopSource = {
   id: string
   name: string
@@ -107,5 +112,6 @@ type PluginFloatWindowOptions = {
 | `lan:discover` | `PluginLanAdvertiseRequest`、`PluginLanAdvertiseResult`、`PluginLanDiscoverRequest`、`PluginLanDiscoverResult`、`PluginLanPeer`、`PluginLocalAddress` |
 | `lan:scan` | `PluginLanInterface`、`PluginLanScanRequest`、`PluginLanScanResult`、`PluginLanDevice`、`PluginLanScanCoverage` |
 | `network:fetch` | `PluginNetworkApi` |
+| `ports:read` / `ports:kill` | `PluginPortEntry`、`PluginPortListResult`、`PluginPortKillRequest`、`PluginPortKillResult` |
 | `screen:capture` | `PluginDesktopSource`、`PluginDesktopSourcesOptions`、`PluginCaptureStreamOptions`、`PluginMediaAccessStatus`、`PluginScreenRect`、`PluginFloatWindowOptions` |
 | 不需要权限 | `PluginScreenPoint` / `PluginScreenRect`（显示器查询）、`PluginDisplayInfo`、`PluginQrCodeRequest`、`PluginQrCodeResult`、会话持有相关方法、`getWindowType` |

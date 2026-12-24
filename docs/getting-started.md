@@ -1,6 +1,6 @@
 # 2. 开发
 
-插件模板是一个标准 Vue 3 + Vite 工程。将模板复制为自己的插件目录后，在 `src` 中使用 `.vue` 和 `.js` 文件开发，构建后的 `dist` 才是客户端调试和后台上传的插件包。
+插件模板是一个标准 Vue 3 + Vite 工程。将模板复制为自己的插件目录后，在 `src` 中使用 `.vue` 和 `.js` 文件开发，构建后的 `dist` 用于客户端本地调试，也是 GitHub 发布流水线构建和校验的输入。
 
 ## 插件是什么
 
@@ -10,11 +10,11 @@ ToolZen 插件由宿主动态加载，负责界面和业务逻辑；复制、通
 
 ## 开发前准备
 
-- 安装并登录 ToolZen 客户端。
+- 安装 ToolZen 客户端。
 - 准备支持 JavaScript 的代码编辑器。
 - 了解基础的 JavaScript、HTML、CSS 和 Vue 3。
 - 下载[空白插件模板](/example)；需要查询能力时可同时下载 API 示例。
-- 在客户端申请插件开发者资格。
+- 准备 GitHub 账号，用于向 [ToolZen 插件仓库](https://github.com/Alone7707/Toolzen-plugin) 提交 PR。
 
 ## 创建插件工程
 
@@ -35,7 +35,7 @@ my_plugin/
 ```bash
 pnpm install
 pnpm dev       # 调试阶段持续构建，监听 src 下的 .vue / .js 文件
-pnpm build     # 发布前生成正式插件包到 dist
+pnpm build     # 本地自测构建，生成 dist
 ```
 
 先修改 `manifest.json` 中的基本信息：

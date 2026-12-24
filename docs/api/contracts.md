@@ -57,6 +57,8 @@ function subscribeTheme(api, onTheme) {
 - 文件读取接口未声明 `file:read` 时不抛错，返回空信封：`file.scan` 返回 `{ ok: false, code: 'NOT_SUPPORTED', entries: [], errors: [], truncated: false }`，`file.exists` 返回 `{ ok: false, code: 'NOT_SUPPORTED', exists: [...] }`（`exists` 仍是与输入**等长**的 `false` 数组，保持按下标对应），`file.reveal` 返回 `false`，`readClipboardFiles` 返回空数组。
 - `file.rename` 未声明 `file:write` 时逐项返回 `results[].ok === false`、`code: 'NOT_SUPPORTED'`，诊断口径 `items[].status` 为 `failed`、`reason` 为 `permission-denied`，整批调用本身不抛错；`file.grant` 则返回 `{ ok: false, granted: [] }`，并把这类路径逐项写进 `rejected`，`reason` 为 `permission-denied`。授权范围之外的源路径不会被改动，只会计入 `not-granted`。
 - `file.write` 未声明 `file:write` 时返回 `{ ok: false, code: 'not-granted', message: '需要声明 file:write 权限' }`（注意 `code` 是 `not-granted` 而不是 `NOT_SUPPORTED`，与 `rename` 的信封口径不同）；`file.read` 未声明 `file:read-content` 时返回 `{ ok: false, code: 'invalid', message: '需要声明 file:read-content 权限' }`。两者都只受理本会话已授权集合内的路径，未授权的路径回 `not-granted`。
+- `api.ports.list()` 不抛异常，统一返回 `{ ok, ports, code?, message?, requiredPermission? }`：`code: 'unsupported'` 表示客户端版本过低或没有端口枚举接口；`code: 'permission-denied'` 表示插件未声明 `ports:read`，同时带 `requiredPermission: 'ports:read'`；`code: 'failed'` 表示系统命令或底层枚举失败，`message` 保留真实原因。未声明权限时不会调用宿主。
+- `api.ports.kill()` 权限不足时返回 `{ ok: false, code: 'permission-denied', requiredPermission: 'ports:kill' }`，不是 `invalid`；`confirmed: true` 仍是硬门槛，渲染层和主进程各校验一次。系统层面的权限拒绝使用 `denied`，进程不存在使用 `not-found`，参数问题使用 `invalid`，老宿主无接口使用 `unsupported`。
 - `api.lan.*` 未声明 `lan:discover` 时 `advertise` / `discover` 回 `{ ok: false, code: 'invalid' }`（`discover` 的 `peers` 是空数组），`stop` 回 `false`，一个组播包都不会发出去。组播被网络屏蔽时 `advertise` / `discover` 回 `{ ok: false, code: 'unavailable' }`——这与「搜到 0 个对端」（`ok: true, peers: []`）是**两种不同的含义**，插件应当区别对待。
 - `api.lan.getInterfaces` / `scan` / `cancelScan` 是**另一项权限**（`lan:scan`，4 级），未声明时：`getInterfaces` 回空数组，`scan` 回 `{ ok: false, code: 'invalid', devices: [] }`，`cancelScan` 回 `false`；老宿主上这三条通道不存在，也是同样的降级形状，不会抛错。
 - `scan` 的失败结果与成功结果**形状一致**（`devices` 恒为数组、`coverage` 恒在），插件可以一套代码解构。`code` 取值：`'ok'`（完整跑完）、`'timeout'`（撞上时长上限，`devices` 是已扫到的部分）、`'cancelled'`（被取消，`devices` 同样是已扫到的部分，但此时 `ok` 为 `false`）、`'invalid'`（参数或网段不合法）、`'too-many'`（并发超过上限或 `requestId` 重入）。
@@ -68,7 +70,7 @@ function subscribeTheme(api, onTheme) {
 - `api.network.fetch` 未声明 `network:fetch` 时**直接抛 `TypeError`**（消息点明缺少哪个权限），不会发出请求。
 - `api.network.fetch` 的网络失败抛带 `code` 的 `TypeError`（例如 `ENOTFOUND`、`ETIMEDOUT`、`ECONNREFUSED`、`ABORT_ERR`、`EFBIG`）；`init.signal` 触发的中断以 `AbortError` 收尾；浏览器预览等没有主进程的环境抛 `NOT_SUPPORTED`。详见[网络](/api/network)。
 - 显示器查询与坐标换算只返回几何信息，不授予截图、窗口移动或文件读写权限。
-- 远程入口加载失败会在宿主显示错误和“重新加载”操作，插件本身无法绕过入口校验。
+- 插件入口加载失败会在宿主显示错误和“重新加载”操作，插件本身无法绕过入口校验。
 
 ## 与标准浏览器能力的关系
 

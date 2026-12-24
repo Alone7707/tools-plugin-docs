@@ -511,6 +511,58 @@ export type PluginNetworkApi = {
   fetch: (input: string | Request, init?: RequestInit) => Promise<Response>
 }
 
+/** 一条本机监听端口记录。 */
+export type PluginPortEntry = {
+  /** 监听地址，如 '0.0.0.0' / '::' / '127.0.0.1'。 */
+  address: string
+  /** 端口号，1-65535。 */
+  port: number
+  /** 传输协议。 */
+  protocol: 'tcp' | 'udp'
+  /** 占用该端口的进程 PID；读不到时为 0。 */
+  pid: number
+  /** 进程名；读不到时为空串。 */
+  processName: string
+  /** 进程可执行文件路径；读不到时为空串。 */
+  processPath: string
+}
+
+/** 枚举监听端口的结果。 */
+export type PluginPortListResult = {
+  ok: boolean
+  ports: PluginPortEntry[]
+  /** unsupported=宿主版本过低；permission-denied=插件未声明 ports:read；failed=底层枚举失败。 */
+  code?: 'unsupported' | 'permission-denied' | 'failed'
+  message?: string
+  /** 权限不足时固定为 'ports:read'。 */
+  requiredPermission?: 'ports:read'
+}
+
+/** 结束占用端口进程的请求。 */
+export type PluginPortKillRequest = {
+  /** 要结束的进程 PID（必填，只按 PID 定位）。 */
+  pid: number
+  /** 仅用于结果与日志，不参与定位。 */
+  port?: number
+  protocol?: 'tcp' | 'udp'
+  /** 是否强杀；默认普通结束。 */
+  force?: boolean
+  /** 必须为 true；宿主不会替插件弹确认框。 */
+  confirmed: boolean
+}
+
+/** 结束占用端口进程的结果。 */
+export type PluginPortKillResult = {
+  ok: boolean
+  /** permission-denied=插件未声明 ports:kill；denied=系统拒绝。 */
+  code?: 'not-confirmed' | 'invalid' | 'not-found' | 'denied' | 'permission-denied' | 'unsupported' | 'failed'
+  message?: string
+  /** 权限不足时固定为 'ports:kill'。 */
+  requiredPermission?: 'ports:kill'
+  /** 实际结束的 PID。 */
+  pid?: number
+}
+
 /** 一次输入模拟的结果。与其它 API 不同，这一组**永远回结果对象、不抛**。 */
 export type PluginInputResult = {
   ok: boolean
@@ -622,6 +674,12 @@ export type ToolZenPluginApi = {
   onWindowShow: (callback: () => void) => () => void
   /** 注册主窗口隐藏事件并返回取消函数。 */
   onWindowHide: (callback: () => void) => () => void
+  /** 旧平台 AI 兼容入口；平台已停用，调用会返回 rejected Promise。 */
+  ai: (options: unknown, callback?: (chunk: unknown) => void) => Promise<unknown> & { abort: () => void }
+  /** 平台 AI 已停用，固定返回空数组。 */
+  allAiModels: () => Promise<unknown[]>
+  /** 注册 AI 工具；需要 ai:tools。平台 AI 停用后不代表可获得模型调用能力。 */
+  registerTool: (definition: { name: string; description: string; parameters?: Record<string, unknown> }, handler: (context: { name: string; arguments: Record<string, unknown> }) => unknown) => boolean
   db: PluginDocumentStore
   dbStorage: PluginStringStore
   /** 受控的文件读取与重命名能力；写操作与读内容只受理本次会话授权的路径。 */
@@ -640,6 +698,17 @@ export type ToolZenPluginApi = {
     discover: (request: PluginLanDiscoverRequest) => Promise<PluginLanDiscoverResult>
     /** 停止播报；不传 id 时停掉本插件在当前窗口登记的全部广告。 */
     stop: (id?: string) => Promise<boolean>
+  }
+  /**
+   * 枚举本机监听端口（IPv4 / IPv6、tcp / udp）；需要 ports:read。
+   *
+   * 失败不抛异常：用 `code` 区分 unsupported / permission-denied / failed，
+   * 其中 permission-denied 会同时返回 `requiredPermission: 'ports:read'`。
+   */
+  ports: {
+    list: () => Promise<PluginPortListResult>
+    /** 结束占用端口的进程；需要 ports:kill，且必须传 confirmed: true。 */
+    kill: (request: PluginPortKillRequest) => Promise<PluginPortKillResult>
   }
   /**
    * 列出本机网卡地址；**不需要权限**（只读、不含用户数据）。

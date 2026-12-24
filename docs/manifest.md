@@ -2,7 +2,7 @@
 
 `manifest.json` 是插件包根目录中的清单文件。它同时用于插件身份识别、商店展示、入口加载、权限声明、搜索触发和版本更新记录。
 
-上传时，服务端会读取并校验清单；校验失败会一次性返回全部问题。字段名区分大小写，必须使用下面的驼峰写法，例如 `clipboardRules`，不能写成 `clipboard_rules`。
+发布时，GitHub Actions 会读取并校验清单，客户端加载商店目录时也会再校验关键字段。字段名区分大小写，必须使用下面的驼峰写法，例如 `clipboardRules`，不能写成 `clipboard_rules`。
 
 ## 完整示例
 
@@ -56,7 +56,7 @@
 }
 ```
 
-必须提供的字段为 `code`、`name`、`version`、`description` 和 `author`。`entry`、`runtime`、`category` 虽然包含在模板中，但服务端分别默认为 `index.js`、`vue`、`开发工具`；建议始终显式填写，避免清单含义不清。其余字段可以省略；省略时按各字段说明中的默认值处理。
+发布工作流要求必须提供 `code`、`name`、`version`、`description`、`author`、`entry`、`runtime` 和 `category`，且不能为空。建议始终显式填写，避免清单含义不清；其余字段可以省略，按各字段说明中的默认值处理。
 
 ## 顶层字段
 
@@ -67,32 +67,32 @@
 | `version` | `string` | 是 | — | 三段式版本号，如 `1.0.0`。已发布版本不可覆盖；代码、资源或清单发生变化时必须递增版本号。 |
 | `description` | `string` | 是 | — | 插件简介，1–500 个字符。应说明主要用途，不要放 HTML 或脚本。 |
 | `author` | `string` | 是 | — | 作者或组织名称，1–50 个字符。 |
-| `entry` | `string` | 否 | `index.js` | 构建包内的入口文件相对路径，只允许 `.js` 或 `.mjs`，不能包含 `..` 或绝对路径；该文件必须实际存在于上传包中。 |
-| `runtime` | `string` | 否 | `vue` | 当前仅支持 `"vue"`。插件使用 Vue 3 组件运行，Vue 由宿主提供，不要重复打包。 |
-| `category` | `string` | 否 | `开发工具` | 商店分类，只能是 `开发工具`、`效率办公`、`媒体处理`、`系统工具` 之一。 |
+| `entry` | `string` | 是 | — | 构建包内的入口文件相对路径，只允许 `.js` 或 `.mjs`，不能包含 `..` 或绝对路径；该文件必须实际存在于 `dist` 发布包中。 |
+| `runtime` | `string` | 是 | — | 当前仅支持 `"vue"`。插件使用 Vue 3 组件运行，Vue 由宿主提供，不要重复打包。 |
+| `category` | `string` | 是 | — | 商店分类。建议沿用 `开发工具`、`效率办公`、`媒体处理`、`系统工具` 等现有分类；新分类需要在 PR 中说明。 |
 | `icon` | `string` | 否 | `◆` | 字符或 emoji 图标最多 8 个字符；也可以填写最多 300 个字符的 `http(s)` 图片地址，或包内图片的相对路径。详见下文。 |
 | `keywords` | `string[]` | 否 | `[]` | 搜索关键词，最多 10 项，每项最多 30 个字符。建议包含中英文同义词。 |
 | `tags` | `string[]` | 否 | `[]` | 商店详情页展示标签，最多 10 项，每项最多 30 个字符。 |
-| `permissions` | `string[]` | 否 | `[]` | 插件需要的受控能力，必须使用权限白名单：`clipboard:read`、`clipboard:write`、`network:fetch`、`file:dialog`、`file:read`、`file:read-content`、`file:write`、`lan:discover`、`lan:scan`、`screen:capture`。详见[权限与能力矩阵](/permissions)。 |
-| `minApiLevel` | `number` | 否 | — | 宿主 API 级别下限，≥ 1 的整数。不声明表示不挑宿主。可以不写，让宿主按 `requires` 推导；写了就必须 ≥ `requires` 隐含的级别，否则上传会被打回。详见[版本与兼容性](/compatibility)。 |
+| `permissions` | `string[]` | 否 | `[]` | 插件需要的受控能力，必须使用当前权限清单，例如 `clipboard:read`、`clipboard:write`、`network:fetch`、`file:dialog`、`file:read`、`file:read-content`、`file:write`、`lan:discover`、`lan:scan`、`screen:capture`、`ports:read`、`ports:kill`、`input:simulate`、`input:paste`、`db:documents`、`db:attachments` 等。完整清单见[权限与能力矩阵](/permissions)。 |
+| `minApiLevel` | `number` | 否 | — | 宿主 API 级别下限，≥ 1 的整数。不声明表示不挑宿主。可以不写，让宿主按 `requires` 推导；写了就应与 `requires` 隐含级别保持一致，客户端按两者中更严的值判定。详见[版本与兼容性](/compatibility)。 |
 | `requires` | `string[]` | 否 | `[]` | **硬依赖**的宿主能力，最多 12 项，取值同 `permissions` 白名单。缺任一项时宿主拒绝打开插件并显示升级提示页。**只有整个插件在旧客户端上毫无意义时才用**——能用降级解决的优先写 `optional`。 |
 | `optional` | `string[]` | 否 | `[]` | **可选**的宿主能力，最多 12 项。缺失时插件照常加载，宿主提示「有几项功能在当前客户端不可用」。 |
 | `features` | `Feature[]` | 否 | `[]` | 插件功能点及其主搜索触发方式，最多 12 项。字段见下文。 |
 | `clipboardRules` | `ClipboardRule[]` | 否 | `[]` | 全局快捷键唤出时的剪贴板识别规则，最多 8 条。字段见下文。 |
 | `config` | `object` | 否 | `{}` | 插件默认配置。最多 20 个键，值只能是 `string`、`number` 或 `boolean`；运行时通过 `config` prop 读取。 |
 | `homepage` | `string` | 否 | — | 插件主页、文档或代码仓库地址，必须是 `http://` 或 `https://`，最多 300 个字符。 |
-| `screenshots` | `string[]` | 否 | `[]` | 商店详情页截图，最多 6 张，每项最多 500 个字符。支持包内相对图片路径、以 `/` 开头的站内路径或 `http(s)` 外链。 |
+| `screenshots` | `string[]` | 否 | `[]` | 商店详情页截图，最多 6 张，每项最多 500 个字符。支持包内相对图片路径或 `https://` 外链；旧版以 `/` 开头的站内路径不再使用。 |
 | `changelog` | `ChangelogEntry[]` | 否 | `[]` | 版本更新记录，最多 30 条，按新版本到旧版本排列。字段见下文。 |
 
 ### `entry` 与构建目录
 
-`entry` 是上传产物中的路径，不是源码入口。标准 Vue + Vite 模板通常使用：
+`entry` 是构建产物中的路径，不是源码入口。标准 Vue + Vite 模板通常使用：
 
 ```text
 src/main.js  →  pnpm build  →  dist/index.js
 ```
 
-因此清单一般写 `"entry": "index.js"`，上传或调试时选择包含 `manifest.json` 和 `index.js` 的 `dist` 目录。
+因此清单一般写 `"entry": "index.js"`，调试或发布打包时使用包含 `manifest.json` 和 `index.js` 的 `dist` 目录。
 
 ### `icon` 的三种写法
 
@@ -104,7 +104,7 @@ src/main.js  →  pnpm build  →  dist/index.js
 }
 ```
 
-包内图片的相对路径（推荐，图片随插件包一起上传，不必自己找图床）：
+包内图片的相对路径（推荐，图片随插件包一起发布，不必自己找图床）：
 
 ```json
 {
@@ -125,8 +125,8 @@ src/main.js  →  pnpm build  →  dist/index.js
 - 路径相对**包根目录**，与 `entry` 同一套写法，子目录也可以写（如 `assets/logo.svg`）。
 - 支持的扩展名：`.png`、`.jpg`、`.jpeg`、`.webp`、`.gif`、`.svg`、`.ico`。
 - 建议使用**正方形图片**：客户端按 42×42 显示（详情页 60×60），采用 `object-fit: cover`，非正方形会被裁切。
-- 上传后会自动转换为 `/store-packages/<code>/<version>/...` 形式的站内地址，客户端拿到的则是补全了域名的绝对地址。
-- 声明了包内路径但文件没有打进包时，图标会退回默认的 `◆`，不会显示为裂图。
+- 发布后，GitHub Actions 会把 `dist` 中的静态资源复制到 `catalog` 分支的 `assets/<code>/<version>/...`，客户端通过 `raw.githubusercontent.com` 读取绝对地址。
+- 发布校验要求图标文件真实存在于 `dist` 中；缺少文件会导致构建或发布失败。
 - 每个版本带自己的图标，修改图标后重新打包并递增 `version` 即可。
 
 外链图片必须能被客户端直接访问，否则商店卡片与启动器磁贴都会裂图——那是所有用户都要去加载的地址，请确保图床长期稳定。
@@ -295,7 +295,7 @@ src/main.js  →  pnpm build  →  dist/index.js
 
 同一功能的多条文件指令合并匹配，优先进入首个命中的功能；没有功能命中时，合并文件剪贴板规则并使用 `clipboard` 入口。已有的 `{ "type": "file" }` 指令和文件规则也应配置同样的 `extensions`，否则未限制的声明仍会匹配全部路径。
 
-清单校验、插件包上传、商店存储与本地安装均保留 `extensions`，并将其规范为小写、去重。该字段只过滤宿主生成的入口与进入动作，不改变 `api.readClipboardFiles()` 返回的原始剪贴板路径列表。
+清单校验、发布打包、商店目录与本地安装均保留 `extensions`，并将其规范为小写、去重。该字段只过滤宿主生成的入口与进入动作，不改变 `api.readClipboardFiles()` 返回的原始剪贴板路径列表。
 
 ## `config` 默认配置
 
@@ -311,7 +311,7 @@ src/main.js  →  pnpm build  →  dist/index.js
 }
 ```
 
-组件中通过 `config` prop 读取。用户在客户端修改后的配置会覆盖同名默认值；新增配置项或修改默认值后，应递增 `version` 并重新构建上传。
+组件中通过 `config` prop 读取。用户在客户端修改后的配置会覆盖同名默认值；新增配置项或修改默认值后，应递增 `version` 并重新构建发布。
 
 ## `homepage` 与 `screenshots`
 
@@ -323,14 +323,13 @@ src/main.js  →  pnpm build  →  dist/index.js
 {
   "screenshots": [
     "assets/main.png",
-    "/store-assets/word-counter/intro.webp",
     "https://example.com/screenshots/settings.png"
   ]
 }
 ```
 
-- 包内相对路径必须指向上传包中真实存在的图片文件。
-- 上传后，包内路径会自动转换为 `/store-packages/<code>/<version>/...` 形式的站内地址。
+- 包内相对路径必须指向构建包中真实存在的图片文件。
+- 发布后，包内路径会映射到 `catalog` 分支的 `assets/<code>/<version>/...` 静态地址。
 - 图片扩展名须在插件包白名单内，例如 `.png`、`.jpg`、`.jpeg`、`.webp`、`.gif`、`.svg`、`.ico`。
 - 每个地址最多 500 个字符，最多 6 张图。
 
@@ -357,19 +356,18 @@ src/main.js  →  pnpm build  →  dist/index.js
 
 ## 不是 `manifest.json` 的字段
 
-以下字段会出现在商店接口返回或客户端内部数据中，但不能写入插件清单来控制：
+以下字段会出现在商店目录、Release 或客户端内部数据中，但不能通过插件清单控制：
 
 | 字段 | 来源 | 说明 |
 | --- | --- | --- |
-| `rating`、`ratingCount` | 服务端 | 用户评分及评分人数。 |
-| `downloadCount`、`downloads` | 服务端 | 数值下载量及格式化后的展示值。 |
-| `updatedAt`、`publishedAt` | 服务端 | 上传和首次发布时间。 |
-| `builtin`、`official`、`featured` | 平台 | 内置、官方和推荐标记，由平台维护。 |
-| `entryUrl`、`publishedEntryUrl` | 服务端 | 上传或发布后生成的远程入口地址。 |
-| `status`、`publishedVersion`、`reviewNote` | 服务端 | 草稿、送审、发布、驳回及审核信息。 |
-| `tone`、`packageHint` | 客户端/服务端展示 | 商店卡片主题和包来源提示，不属于上传包 manifest 的公开字段。 |
+| `sourceDir`、`sourceCommit` | GitHub 发布流水线 | 插件顶层目录名和发布对应的源码提交。 |
+| `publishedAt` | GitHub 发布流水线 | 该版本首次写入公开目录的时间。 |
+| `sizeBytes`、`sha256` | GitHub 发布流水线 | `package.zip` 的大小与 SHA-256，客户端安装前校验。 |
+| `entryUrl`、`packageUrl` | catalog 目录派生 | 由 `catalog` 分支与版本化 Release 生成的入口和包地址。 |
+| `builtin`、`tone`、`packageHint` | 客户端展示 | 内置插件标记、卡片主题与包来源提示，不属于插件包清单。 |
+| `downloadCount`、`rating`、`status`、`reviewNote` | 旧后台/历史数据 | 当前无 ToolZen 后台；不要在新清单中依赖或填写这些字段。 |
 
-不要把这些字段当作插件配置写入 `manifest.json`；它们会被忽略、覆盖或由服务端拒绝。
+不要把这些字段当作插件配置写入 `manifest.json`；它们应由 GitHub 发布流水线或客户端维护。
 
 ## 发布前检查
 
@@ -379,6 +377,6 @@ src/main.js  →  pnpm build  →  dist/index.js
 - `permissions` 与实际调用的能力一致。
 - `features` 和 `clipboardRules` 的正则可以编译，且匹配范围克制。
 - `screenshots` 的包内路径真实存在，`changelog` 已补充本版本更新内容。
-- 上传整个 `dist` 目录，不上传源码目录、`node_modules` 或旧的构建产物。
+- 向 GitHub 插件仓库提交源码、清单、锁文件和 README；不要把 `node_modules`、`dist` 或手动制作的 ZIP 提交进仓库。
 
-相关页面：[动态指令](/api/features)、[权限与能力矩阵](/permissions)、[构建插件包](/build-plugin)、[到开发者后台上传插件](/release)。
+相关页面：[动态指令](/api/features)、[权限与能力矩阵](/permissions)、[构建插件包](/build-plugin)、[提交到 GitHub 发布](/release)。
