@@ -1,16 +1,16 @@
 # 3. 选择插件
 
-代码开发完成后，先运行 `pnpm dev` 或 `pnpm build` 生成 `dist`，再在 ToolZen 客户端选择该目录，让客户端登记本地插件并生成调试入口。
+代码开发完成后，先运行 `pnpm dev` 或 `pnpm build` 生成 `dist`，再在 ToolZen 客户端登记该目录，让客户端生成本地调试入口。
 
-## 申请开发者资格
+## 打开开发者专区
 
-首次开发插件需要先在客户端打开「个人中心 → 申请插件开发者」，填写插件计划和联系方式，提交后等待管理员审核。申请通过后，侧栏入口会变为「开发者专区」。
+打开 ToolZen「设置」，点击侧栏的「开发者专区」。开发者专区会以独立窗口打开，不需要申请开发者账号或登录 ToolZen 后台。
 
-![申请插件开发者](/images/developer-apply.png)
+![开发者专区](/images/developer-zone.png)
 
 ## 选择插件目录
 
-打开「个人中心 → 开发者专区」，选择包含构建产物 `manifest.json` 的 `dist` 目录。也可以将 `dist` 目录或其中的 `manifest.json` 拖入窗口。
+在开发者专区点击「选择 dist 目录」，选择包含构建产物 `manifest.json` 的 `dist` 目录；也可以把 `dist` 目录或其中的 `manifest.json` 拖到窗口任意位置。
 
 ```text
 my_plugin/
@@ -27,6 +27,10 @@ my_plugin/
 - 不依赖 Node.js、Electron 主进程或 `require`。
 
 登记成功后，客户端会显示插件名称、编码、版本和本地托管状态。这里的本地入口仅供当前电脑调试，不要把本地地址写入发布清单。
+
+## 兼容字段覆盖
+
+调试插件的 `manifest.json` 是本地插件记录的唯一来源。重新登记或自动重载时，`permissions`、`requires`、`optional`、`minApiLevel` 会以调试清单为准整体覆盖；同编码旧安装记录的残留字段不会保留。
 
 ## 进入下一步
 
