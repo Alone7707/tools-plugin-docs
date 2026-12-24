@@ -23,6 +23,6 @@
 3. 修改 `manifest.json` 中的 `code`、`name`、`description` 和 `author`。
 4. 进入[2. 开发](/getting-started)编写插件功能。
 
-完成模板下载后，不要直接上传。开发、调试完成后执行 `pnpm build`，最终只上传重新生成的 `dist` 目录。
+完成模板下载后，不要把手动构建的 `dist` 提交到插件仓库。开发、调试完成后执行 `pnpm build` 自测；提交 PR 时提交源码、清单、锁文件和 README，合并后由 GitHub Actions 构建并发布。
 
 两个下载包都使用标准 Vue SFC 开发。首次开发需在插件目录执行 `pnpm install`；执行 `pnpm build` 后生成的 `dist/index.js` 使用宿主提供的 `window.Vue`，不能使用 Node.js、Electron 或 `require`。
